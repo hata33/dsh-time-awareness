@@ -1,0 +1,88 @@
+/**
+ * Durable per-session facts this plugin reads: when the user's messages entered
+ * the inbox, and when this plugin last appended a clock reading. Both derive
+ * from committed Session events, so a resumed session answers without
+ * in-memory history.
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-agent-loop'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
+import { z as zod } from 'zod'
+import { isClockReading, isHumanMessage, SOURCE_KIND } from './source.ts'
+
+/** One user-authored message insertion the projection observed. */
+export interface UserInsertion {
+  /** `MessageId` of the inserted message. */
+  readonly id: string
+  /** Session event time of the insertion, in Unix epoch milliseconds. */
+  readonly time: number
+}
+
+/** Checkpointed state of the `timeAwareness` projection. */
+export interface TimeAwarenessState {
+  /** Latest user-authored inbox insertions, oldest first, at most {@link USER_INSERT_HISTORY} entries. */
+  readonly userInserts: readonly UserInsertion[]
+  /** Session event time of the latest clock reading this plugin committed, or null before one. */
+  readonly lastClockTime: number | null
+}
+
+const timeAwarenessStateSchema: zod.ZodType<TimeAwarenessState> = zod.object({
+  userInserts: zod.array(zod.object({ id: zod.string(), time: zod.number() })),
+  lastClockTime: zod.number().nullable(),
+})
+
+/** User insertions retained: enough to resolve one admitted batch of queued messages and its predecessor. */
+export const USER_INSERT_HISTORY: number = 8
+
+/** The projection once its registration completes. */
+export type TimeState = Promise<ProjectionHandle<TimeAwarenessState>>
+
+/** Literal type of {@link TIME_STATE_KEY}. */
+export type TimeStateKey = 'timeAwareness'
+
+/** Projection key; host-only, so no client view is published. */
+export const TIME_STATE_KEY: TimeStateKey = 'timeAwareness'
+
+/**
+ * Fold one committed event into the state.
+ * @param state - the state before the event.
+ * @param event - the committed event.
+ * @returns the next state, or `state` itself when the event changes nothing.
+ */
+export function reduceTimeState(state: TimeAwarenessState, event: SessionEvent): TimeAwarenessState {
+  if (event.type === 'agent/inbox/spliced') {
+    const inserted = event.data.inserted.filter(isHumanMessage)
+    if (inserted.length === 0) return state
+    return {
+      ...state,
+      userInserts: [...state.userInserts, ...inserted.map(message => ({ id: message.id, time: event.time }))]
+        .slice(-USER_INSERT_HISTORY),
+    }
+  }
+  if (event.type === 'user/message' && isClockReading(event.data)) {
+    return { ...state, lastClockTime: event.time }
+  }
+  return state
+}
+
+/**
+ * Register the `timeAwareness` projection on the calling context's fiber.
+ * The type arguments are explicit: inferring them makes the checker try the
+ * wired-unit overload first, whose key union covers every projection declared
+ * in the program and exhausts the instantiation depth.
+ * @param ctx - plugin context; disposal releases the registration.
+ * @returns the projection handle once registration completes.
+ */
+export function registerTimeState(ctx: Context): TimeState {
+  return ctx.sessionProjections.register<TimeStateKey, TimeAwarenessState>({
+    key: TIME_STATE_KEY,
+    stateVersion: 1,
+    stateSchema: timeAwarenessStateSchema,
+    init: () => ({ userInserts: [], lastClockTime: null }),
+    apply: (state, event) => reduceTimeState(state, event),
+  })
+}
+
+export { isClockReading, isHumanMessage, SOURCE_KIND }

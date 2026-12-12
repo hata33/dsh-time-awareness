@@ -1,0 +1,6 @@
+# The dsh-time-awareness bundle layer: one row. Configuration is validated by
+# the plugin's Config schema; a profile that overrides this row replaces its
+# whole `config` value.
+- insert:
+    - id: time-awareness
+      name: dsh-time-awareness

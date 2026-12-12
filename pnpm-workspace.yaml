@@ -1,0 +1,3 @@
+# tsx depends on esbuild, whose postinstall places the platform binary.
+allowBuilds:
+  esbuild: true
