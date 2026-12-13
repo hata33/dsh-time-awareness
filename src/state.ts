@@ -22,7 +22,7 @@ export interface UserInsertion {
 
 /** Checkpointed state of the `timeAwareness` projection. */
 export interface TimeAwarenessState {
-  /** Latest user-authored inbox insertions, oldest first, at most {@link USER_INSERT_HISTORY} entries. */
+  /** Latest user-authored inbox insertions, one per message, oldest first, at most {@link USER_INSERT_HISTORY} entries. */
   readonly userInserts: readonly UserInsertion[]
   /** Whether older user insertions were dropped from `userInserts`; the oldest retained entry is then not the session's first message. */
   readonly userInsertsTruncated: boolean
@@ -39,8 +39,8 @@ const timeAwarenessStateSchema: zod.ZodType<TimeAwarenessState> = zod.object({
   lastClockTime: zod.number().nullable(),
 })
 
-/** User insertions retained: enough to resolve one admitted batch of queued messages and its predecessor. */
-export const USER_INSERT_HISTORY: number = 8
+/** User insertions retained. One admitted batch is the whole `next-step` queue plus one `next-turn` message, so the window exceeds any queue a person fills; past it a notice states only the bound the window supports. */
+export const USER_INSERT_HISTORY: number = 64
 
 /** The projection once its registration completes. */
 export type TimeState = Promise<ProjectionHandle<TimeAwarenessState>>
@@ -59,7 +59,9 @@ export const TIME_STATE_KEY: TimeStateKey = 'timeAwareness'
  */
 export function reduceTimeState(state: TimeAwarenessState, event: SessionEvent): TimeAwarenessState {
   if (event.type === 'agent/inbox/spliced') {
-    const inserted = event.data.inserted.filter(isHumanMessage)
+    // An interrupted turn returns its claims and a steered message is re-queued under the same id; only the first insertion is when the user sent it.
+    const recorded = new Set(state.userInserts.map(entry => entry.id))
+    const inserted = event.data.inserted.filter(message => isHumanMessage(message) && !recorded.has(message.id))
     if (inserted.length === 0) return state
     const combined = [...state.userInserts, ...inserted.map(message => ({ id: message.id, time: event.time }))]
     const userInserts = combined.length > USER_INSERT_HISTORY ? combined.slice(-USER_INSERT_HISTORY) : combined
@@ -86,7 +88,7 @@ export function reduceTimeState(state: TimeAwarenessState, event: SessionEvent):
 export function registerTimeState(ctx: Context): TimeState {
   return ctx.sessionProjections.register<TimeStateKey, TimeAwarenessState>({
     key: TIME_STATE_KEY,
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: timeAwarenessStateSchema,
     init: () => ({ userInserts: [], userInsertsTruncated: false, lastClockTime: null }),
     apply: (state, event) => reduceTimeState(state, event),

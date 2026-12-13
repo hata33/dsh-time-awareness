@@ -42,17 +42,19 @@ export interface ClockStepInput {
 }
 
 /**
- * Decide one clock reading: a rejection, an aborted turn, or a reading
- * committed within `clockRefreshMs` returns the decision untouched, and any
- * other step gains one appended message. A backward clock reading is the
- * clock's fault rather than a short span, so it never suppresses. The
- * downstream decision and its messages array are never mutated.
+ * Decide one clock reading: a rejection, an aborted turn, an empty decision,
+ * or a reading committed within `clockRefreshMs` returns the decision
+ * untouched, and any other step gains one appended message. An empty decision
+ * is a turn boundary the loop settles without a model call; adding the only
+ * message would turn it into one. A backward clock reading is the clock's
+ * fault rather than a short span, so it never suppresses. The downstream
+ * decision and its messages array are never mutated.
  * @param input - the downstream decision, the throttle state, and the rendering zone.
  * @returns the untouched decision, or a copy whose `messages` end with the reading.
  */
 export function withClockReading(input: ClockStepInput): PreStepDecision {
   const { decision, aborted, now, lastClockTime, clockRefreshMs, timeZone } = input
-  if (decision.kind === 'reject' || aborted) return decision
+  if (decision.kind === 'reject' || aborted || decision.messages.length === 0) return decision
   if (lastClockTime !== null && now >= lastClockTime && now - lastClockTime < clockRefreshMs) return decision
   const reading = renderClockReading(now, timeZone)
   const messages = [...decision.messages, createUserMessage({

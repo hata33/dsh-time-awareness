@@ -95,6 +95,12 @@ test('an aborted turn passes through untouched', () => {
   assert.equal(result, decision)
 })
 
+test('an empty decision passes through untouched', () => {
+  // The loop settles an empty first-step decision without a model call; the reading must not become its only input.
+  const decision: EnterDecision = { kind: 'enter', messages: [] }
+  assert.equal(appendStep(decision, null), decision)
+})
+
 test('the reading renders in the configured zone, including a non-UTC one', () => {
   assert.equal(renderClockReading(INSTANT, SHANGHAI), SHANGHAI_READING)
   assert.equal(renderClockReading(INSTANT, NEW_YORK), 'Current time: 2026-12-11 Friday 20:32:04 -05:00 (America/New_York)')
