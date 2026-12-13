@@ -24,12 +24,18 @@ export interface UserInsertion {
 export interface TimeAwarenessState {
   /** Latest user-authored inbox insertions, oldest first, at most {@link USER_INSERT_HISTORY} entries. */
   readonly userInserts: readonly UserInsertion[]
+  /** Whether older user insertions were dropped from `userInserts`; the oldest retained entry is then not the session's first message. */
+  readonly userInsertsTruncated: boolean
   /** Session event time of the latest clock reading this plugin committed, or null before one. */
   readonly lastClockTime: number | null
 }
 
+/** The insertion history a send-time notice is resolved against. */
+export type InsertHistory = Pick<TimeAwarenessState, 'userInserts' | 'userInsertsTruncated'>
+
 const timeAwarenessStateSchema: zod.ZodType<TimeAwarenessState> = zod.object({
   userInserts: zod.array(zod.object({ id: zod.string(), time: zod.number() })),
+  userInsertsTruncated: zod.boolean(),
   lastClockTime: zod.number().nullable(),
 })
 
@@ -55,10 +61,12 @@ export function reduceTimeState(state: TimeAwarenessState, event: SessionEvent):
   if (event.type === 'agent/inbox/spliced') {
     const inserted = event.data.inserted.filter(isHumanMessage)
     if (inserted.length === 0) return state
+    const combined = [...state.userInserts, ...inserted.map(message => ({ id: message.id, time: event.time }))]
+    const userInserts = combined.length > USER_INSERT_HISTORY ? combined.slice(-USER_INSERT_HISTORY) : combined
     return {
       ...state,
-      userInserts: [...state.userInserts, ...inserted.map(message => ({ id: message.id, time: event.time }))]
-        .slice(-USER_INSERT_HISTORY),
+      userInserts,
+      userInsertsTruncated: state.userInsertsTruncated || userInserts.length < combined.length,
     }
   }
   if (event.type === 'user/message' && isClockReading(event.data)) {
@@ -80,7 +88,7 @@ export function registerTimeState(ctx: Context): TimeState {
     key: TIME_STATE_KEY,
     stateVersion: 1,
     stateSchema: timeAwarenessStateSchema,
-    init: () => ({ userInserts: [], lastClockTime: null }),
+    init: () => ({ userInserts: [], userInsertsTruncated: false, lastClockTime: null }),
     apply: (state, event) => reduceTimeState(state, event),
   })
 }
