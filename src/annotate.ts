@@ -82,20 +82,18 @@ function resolveSendTime(history: InsertHistory, id: string, fallbackTime: numbe
 /**
  * Select the zone one notice renders in: the message's own reported zone when
  * its user source carries one the platform accepts, else the configured zone.
- * A stale or hostile reported value degrades to the configured zone instead of
- * failing the step; the accepted value is canonicalized like
- * `@deepseek-ai/dsh-time-context` canonicalizes its request zone.
+ * The zone keeps the spelling it was reported in. A stale or hostile reported
+ * value degrades to the configured zone instead of failing the step.
  * @param message - the human message being annotated.
  * @param settings - resolved plugin settings supplying the fallback zone.
- * @returns a canonical IANA zone name.
+ * @returns an IANA zone name the platform accepts.
  */
 function noticeZone(message: UserMessage, settings: ResolvedSettings): string {
   const source = message.source
   if (source.kind !== 'user' || !('clientTimeZone' in source)) return settings.timeZone
   const reported = source.clientTimeZone
   if (typeof reported !== 'string') return settings.timeZone
-  const canonical = canonicalizeTimeZone(reported)
-  return canonical.kind === 'accepted' ? canonical.timeZone : settings.timeZone
+  return canonicalizeTimeZone(reported).kind === 'accepted' ? reported : settings.timeZone
 }
 
 /**

@@ -4,7 +4,7 @@
  * `@deepseek-ai/dsh-util-time`; this module owns only the rendering.
  */
 
-import { Duration } from '@deepseek-ai/dsh-util-time'
+import { canonicalizeTimeZone, Duration } from '@deepseek-ai/dsh-util-time'
 
 /** Zone selection for every time this plugin renders. */
 export interface ZoneOptions {
@@ -51,17 +51,23 @@ function formattersFor(timeZone: string): ZoneFormatters {
 }
 
 /**
- * Resolve the zone every rendering uses.
+ * Resolve the zone every rendering uses. The platform decides which names are
+ * zones (the same check `@deepseek-ai/dsh-time-context` applies); the spelling
+ * a caller gave is kept for rendering, so a configured `Asia/Kolkata` is not
+ * reported back under the platform's preferred `Asia/Calcutta`.
  * @param options - the configured zone, or none for the Node process zone.
- * @returns the canonical IANA name `Intl.DateTimeFormat` reports.
- * @throws TypeError when `timeZone` is not a zone the platform accepts.
+ * @returns the configured zone as written, or the process zone's name.
+ * @throws TypeError when the configured or process zone is not a zone the platform accepts.
  */
 export function resolveZone(options: ZoneOptions): string {
-  try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: options.timeZone }).resolvedOptions().timeZone
-  } catch (error: unknown) {
-    throw new TypeError(`time-awareness: invalid IANA timeZone ${JSON.stringify(options.timeZone)}`, { cause: error })
+  const processZone = options.timeZone === undefined
+  const candidate = options.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone
+  const result = canonicalizeTimeZone(candidate)
+  if (result.kind === 'accepted') return candidate
+  if (processZone) {
+    throw new TypeError(`time-awareness: the Node process time zone ${JSON.stringify(candidate)} is not a zone the platform accepts (${result.reason}); set timeZone explicitly`)
   }
+  throw new TypeError(`time-awareness: invalid IANA timeZone ${JSON.stringify(candidate)} (${result.reason}); give a name such as "Asia/Shanghai", or omit it for the process zone`)
 }
 
 /**

@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-agent-loop'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { z as zod } from 'zod'
-import { isClockReading, isHumanMessage, SOURCE_KIND } from './source.ts'
+import { isClockReading, isHumanMessage } from './source.ts'
 
 /** One user-authored message insertion the projection observed. */
 export interface UserInsertion {
@@ -92,5 +92,3 @@ export function registerTimeState(ctx: Context): TimeState {
     apply: (state, event) => reduceTimeState(state, event),
   })
 }
-
-export { isClockReading, isHumanMessage, SOURCE_KIND }

@@ -14,7 +14,10 @@ import { installGuidance } from './guidance.ts'
 import { registerTimeState } from './state.ts'
 import { installTimeTools } from './tools.ts'
 
-export { Config, DEFAULTS, type Config as Configuration, resolveConfig, type ResolvedSettings } from './config.ts'
+export { Config, DEFAULTS, resolveConfig, type ResolvedSettings } from './config.ts'
+
+/** `MessageSource.kind` of every message this plugin appends; the export also publishes the `MessageSourceMap` augmentation. */
+export { SOURCE_KIND } from './source.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'time-awareness'
@@ -27,13 +30,17 @@ export const inject: string[] = ['agents', 'sessionProjections', 'systemPrompt',
  * @param ctx - plugin context; every registration is disposed with it.
  * @param config - validated plugin configuration; defaults are applied here.
  * @throws TypeError when a configuration value is invalid.
+ * @throws when the session state projection cannot register, which leaves no listener active.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const settings = resolveConfig(config)
-  const state = registerTimeState(ctx)
   if (settings.guidance) installGuidance(ctx, settings)
   if (settings.tools) installTimeTools(ctx, settings)
-  if (settings.annotate) installSendTimeNotices(ctx, settings, state)
-  if (settings.clock) installClockReadings(ctx, settings, state)
-  await state
+  // Only the two listeners read session state; a composition using neither registers no projection.
+  if (settings.annotate || settings.clock) {
+    const state = registerTimeState(ctx)
+    if (settings.annotate) installSendTimeNotices(ctx, settings, state)
+    if (settings.clock) installClockReadings(ctx, settings, state)
+    await state
+  }
 }

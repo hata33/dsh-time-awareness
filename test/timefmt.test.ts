@@ -38,11 +38,15 @@ test('formatGap clamps a backward clock reading to zero', () => {
   assert.equal(formatGap(-5_000), '0s')
 })
 
-test('resolveZone accepts an IANA name and reports the process zone when omitted', () => {
+test('resolveZone keeps the configured spelling and reports the process zone when omitted', () => {
   assert.equal(resolveZone({ timeZone: SHANGHAI }), SHANGHAI)
+  // The platform prefers `Asia/Calcutta` for this zone; the name given is the name rendered.
+  assert.equal(resolveZone({ timeZone: 'Asia/Kolkata' }), 'Asia/Kolkata')
+  assert.equal(resolveZone({ timeZone: 'US/Eastern' }), 'US/Eastern')
   assert.equal(resolveZone({}), new Intl.DateTimeFormat().resolvedOptions().timeZone)
 })
 
 test('resolveZone refuses a zone the platform does not know', () => {
-  assert.throws(() => resolveZone({ timeZone: 'Mars/Olympus' }), TypeError)
+  assert.throws(() => resolveZone({ timeZone: 'Mars/Olympus' }), /time-awareness: invalid IANA timeZone "Mars\/Olympus" \(unsupported\)/)
+  assert.throws(() => resolveZone({ timeZone: 'Shanghai' }), TypeError)
 })

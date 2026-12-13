@@ -171,6 +171,10 @@ test('time_diff reports the signed span with hour and day totals', async () => {
     await callTool(tools, 'time_diff', { from: '2026-12-14 12:30:00', to: '2026-12-12 09:00:00' }),
     '2026-12-14 12:30:00 -> 2026-12-12 09:00:00: 2d 3h 30m 0s earlier (-51.5 hours, -2.15 days)',
   )
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '2026-12-12 09:00:00', to: '2026-12-12 09:00:00' }),
+    '2026-12-12 09:00:00 -> 2026-12-12 09:00:00: 0s, the same instant (0 hours, 0 days)',
+  )
 })
 
 test('time_diff measures exact elapsed time across the spring-forward', async () => {

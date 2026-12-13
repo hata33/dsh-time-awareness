@@ -301,9 +301,10 @@ export function installTimeTools(ctx: TimeToolsHost, settings: ResolvedSettings,
       const fromEpoch = parseInstant(args.from, 'from', zone)
       const toEpoch = parseInstant(args.to, 'to', zone)
       const gapMs = toEpoch - fromEpoch
-      const direction = gapMs < 0 ? 'earlier' : 'later'
+      const direction = gapMs < 0 ? 'earlier' : gapMs > 0 ? 'later' : 'the same instant'
+      const separator = gapMs === 0 ? ', ' : ' '
       return `${formatDateTime(fromEpoch, zone)} -> ${formatDateTime(toEpoch, zone)}: `
-        + `${formatGap(Math.abs(gapMs))} ${direction} `
+        + `${formatGap(Math.abs(gapMs))}${separator}${direction} `
         + `(${formatTotal(gapMs / MS_PER_HOUR)} hours, ${formatTotal(gapMs / MS_PER_DAY)} days)`
     },
   }))
