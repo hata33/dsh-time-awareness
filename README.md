@@ -18,7 +18,7 @@ A conversation reaches the model as messages without timestamps, so a reply that
 
 ## What the model sees
 
-A send-time notice follows each of the user's messages. These two come from one real session whose second message arrived the next day:
+A send-time notice directly follows each of the user's messages. These two come from one real session whose second message arrived the next day:
 
 ```text
 <system-reminder>
@@ -39,7 +39,7 @@ time_shift  2026-03-07 09:00:00 +24 hours -> 2026-03-08 Sunday 10:00:00 -04:00 (
 time_diff   2026-12-12 09:00:00 -> 2026-12-14 12:30:00: 2d 3h 30m 0s later (51.5 hours, 2.15 days)
 ```
 
-In the Web client a notice is a context row with the summary `Sent 12:05:37, 12h 32m 51s after the previous message`. The text of the user's own message is never modified.
+In the Web client a notice is not a chat bubble, and the text of the user's own message is never modified. Expand the turn's status line and then `Injected context` (`已注入上下文` in the Chinese UI): the notice is the `Context injection` row labelled `time-awareness` with the summary `Sent 12:05:37, 12h 32m 51s after the previous message`, and the row expands to its full text.
 
 ## Install
 
@@ -81,15 +81,15 @@ Set fields under the row's `config`. A profile patch replaces the whole `config`
 
 ## How it works
 
-**Send-time notices.** When a message enters an agent's inbox, the harness commits an `agent/inbox/spliced` Session event whose time is the insertion time. A host-only session projection folds those events into the latest user insertion times, so a resumed session rebuilds the state from its log. A prepended `agent/pre-step` listener then appends one notice per user message to the admitted step.
+**Send-time notices.** When a message enters an agent's inbox, the harness commits an `agent/inbox/spliced` Session event whose time is the insertion time. A host-only session projection folds those events into the latest user insertion times, so a resumed session rebuilds the state from its log. A prepended `agent/pre-step` listener then places one notice directly after each user message in the admitted step, so the model reads each notice with the message it describes. The harness re-queues a message under the same id when an interrupted turn returns it or the user steers it; such a splice leaves the time of the first insertion unchanged.
 
-Each notice is a durable user-role message with the source kind `time-awareness`, so what the model sees is in the log. Content is only appended, which keeps the reusable part of the KV cache intact. A notice states only what the recorded history supports: a message with no insertion record reads `received at about` with no interval, and the oldest retained record after older ones were dropped makes no first-message claim.
+Each notice is a durable user-role message with the source kind `time-awareness`, so what the model sees is in the log. Content is only appended, which keeps the reusable part of the KV cache intact. A notice states only what the recorded history supports. The oldest retained record after older ones were dropped makes no first-message claim. A message with no retained record is reported as sent before the oldest retained one once the window has overflowed, and as having no recorded send time otherwise.
 
-**Tools.** The tools are registered with `defineTool` on `ctx.tools`. Parsing and zone rules come from `@deepseek-ai/dsh-util-time`; calendar arithmetic comes from the platform `Date`. Invalid input, and a result that falls inside a daylight-saving gap, fail with the harness tool-arguments error and name the field.
+**Tools.** The tools are registered with `defineTool` on `ctx.tools`. Parsing and zone rules come from `@deepseek-ai/dsh-util-time`; calendar arithmetic comes from the platform `Date`. Invalid input, and a result that falls inside a daylight-saving gap, fail with the harness tool-arguments error and name the field. Every rendered year keeps four digits, and a shift is refused when the wall clock of the zone would leave years 0001 through 9999.
 
 **Guidance.** One system-prompt section at order 300 sits after the persona and before the tool guidance. It tells the model that time readings are authoritative, how to resolve relative phrases, to adapt to the hour without commenting on it, and to confirm that context is still current after a long gap. It names the tools only while they are registered.
 
-**Clock.** The clock is off by default. Where it is on, the throttle reads the time of the last committed reading from the session state, so it survives a restart.
+**Clock.** The clock is off by default. Where it is on, the throttle reads the time of the last committed reading from the session state, so it survives a restart, and a step whose decision carries no messages gets no reading.
 
 **Beside the built-in time context.** Both plugins append to the same step without conflict. The built-in reading measures from the preceding model-visible message; the notice measures from the user's previous message. Leave `clock` off wherever `@deepseek-ai/dsh-time-context` is mounted, or the model receives two clocks.
 
@@ -113,7 +113,7 @@ pnpm dsh --profile <name> --patch /path/to/mock.patch.yml --json "first message"
 pnpm dsh --profile <name> --patch /path/to/mock.patch.yml --json --session-id <id from the first run> "second message"
 ```
 
-The session log under `$DSH_HOME/sessions/` then holds one `user/message` event with the source kind `time-awareness` for each prompt, and the first request header lists the three tools. The log is one zstd frame per append, so decode it frame by frame.
+The session log under `$DSH_HOME/sessions/` then holds one `user/message` event with the source kind `time-awareness` directly after each prompt, and the first request header lists the three tools. The log is one zstd frame per append, so decode it frame by frame.
 
 ## Develop
 
@@ -130,6 +130,6 @@ dsh plugin --profile <name> add /path/to/this/checkout
 ## Limitations and roadmap
 
 - Harness APIs are pre-stable. The package is built and verified against `0.2.3-alpha.4` and refuses other release lines.
-- The projection retains the last eight user insertions.
+- The projection retains the last 64 user insertions. A message the harness re-queues after its own record has left that window is stamped with the re-queue time.
 - `clientTimeZone` is read from the message source as the Web Host records it; the published `0.2.3-alpha.4` types do not declare the field.
 - Planned: a time axis in compaction summaries, and npm publication.
