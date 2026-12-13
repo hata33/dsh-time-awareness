@@ -8,14 +8,15 @@ import { DEFAULT_GUIDANCE_TEXT, GUIDANCE_SECTION_NAME, GUIDANCE_SECTION_ORDER, i
 /**
  * Capture section registrations; the single cast supplies only the
  * `systemPrompt.section` seam `installGuidance` touches.
+ * @param dispose - the disposer the registrar hands back for every section.
  */
-function guidanceContext(): { ctx: Context; sections: PromptSection[] } {
+function guidanceContext(dispose: () => void = () => {}): { ctx: Context; sections: PromptSection[] } {
   const sections: PromptSection[] = []
   const ctx = {
     systemPrompt: {
       section: (section: PromptSection): (() => void) => {
         sections.push(section)
-        return () => {}
+        return dispose
       },
     },
   } as Context
@@ -32,6 +33,12 @@ test('installGuidance registers exactly one section under the guidance name and 
   assert.equal(sections.length, 1)
   assert.equal(sections[0]?.name, GUIDANCE_SECTION_NAME)
   assert.equal(sections[0]?.order, GUIDANCE_SECTION_ORDER)
+})
+
+test('installGuidance returns the disposer the registrar handed it', () => {
+  const registrarDisposer = (): void => {}
+  const { ctx } = guidanceContext(registrarDisposer)
+  assert.equal(installGuidance(ctx, resolveConfig(BASE)), registrarDisposer)
 })
 
 test('the configured guidance text replaces the built-in paragraph', () => {

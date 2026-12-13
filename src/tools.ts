@@ -9,10 +9,10 @@
 
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { IntegerValueSchemaSpec, ParameterSchemaSpec, StringValueSchemaSpec, ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { isFourDigitYearInstant, parseLocalCalendar, resolveLocalInstant } from '@deepseek-ai/dsh-util-time'
+import { parseLocalCalendar, resolveLocalInstant } from '@deepseek-ai/dsh-util-time'
 import type { LocalCalendarTime } from '@deepseek-ai/dsh-util-time'
 import type { ResolvedSettings } from './config.ts'
-import { formatDateTime, formatGap, formatWeekday, wallClock } from './timefmt.ts'
+import { formatDateTime, formatGap, formatWeekday, wallClock, wallClockYear } from './timefmt.ts'
 
 /**
  * Registry surface the tools install on, so tests can substitute a capture
@@ -272,7 +272,9 @@ export function installTimeTools(ctx: TimeToolsHost, settings: ResolvedSettings,
       let toEpoch: number
       if (args.unit === 'minutes' || args.unit === 'hours') {
         toEpoch = fromEpoch + args.amount * (args.unit === 'minutes' ? MS_PER_MINUTE : MS_PER_HOUR)
-        if (!isFourDigitYearInstant(toEpoch)) {
+        // The bound is the year the zone renders: its offset can carry the local date past either end of a UTC year that is still in range.
+        const year = wallClockYear(toEpoch, zone)
+        if (!(year >= 1 && year <= 9999)) {
           throw new ToolArgsError([`datetime ${shift} lands outside the four-digit years (0001 through 9999) this tool formats`])
         }
       } else {

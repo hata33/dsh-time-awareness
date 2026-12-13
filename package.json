@@ -25,6 +25,10 @@
     "dsh": ">=0.2.3-alpha.4 <0.3.0"
   },
   "packageManager": "pnpm@11.28.5",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hata33/dsh-time-awareness.git"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

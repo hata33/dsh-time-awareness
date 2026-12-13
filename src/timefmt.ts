@@ -14,11 +14,11 @@ export interface ZoneOptions {
 
 /** Numeric fields of one instant as read on a wall clock in one zone. */
 export interface WallClock {
-  /** Calendar day, `YYYY-MM-DD`. */
+  /** Calendar day, `YYYY-MM-DD`; years below 1000 keep four digits. */
   readonly date: string
   /** Time of day, `HH:mm:ss`, with midnight as `00`. */
   readonly time: string
-  /** UTC offset of the zone at that instant, `+08:00` or `-04:00`. */
+  /** UTC offset of the zone at that instant, `+08:00` or `-04:00`, with seconds appended where the zone's history has them. */
   readonly offset: string
 }
 
@@ -71,6 +71,18 @@ export function resolveZone(options: ZoneOptions): string {
 }
 
 /**
+ * Normalize the platform's `longOffset` zone name so the rendered offset does
+ * not depend on the ICU build: the hour always takes two digits and UTC reads
+ * `+00:00`.
+ * @param zoneName - value of the `timeZoneName` format part.
+ * @returns the offset as `+00:00`, `+05:30`, or `+05:53:28`.
+ */
+function normalizeOffset(zoneName: string): string {
+  if (zoneName === 'GMT') return '+00:00'
+  return zoneName.replace(/^GMT([+-])(\d{1,2}):/, (_prefix, sign: string, hour: string) => `${sign}${hour.padStart(2, '0')}:`)
+}
+
+/**
  * Read one instant on the wall clock of a zone.
  * @param epochMs - Unix epoch milliseconds.
  * @param timeZone - IANA zone name; the platform throws for an invalid one.
@@ -79,12 +91,29 @@ export function resolveZone(options: ZoneOptions): string {
 export function wallClock(epochMs: number, timeZone: string): WallClock {
   const parts = formattersFor(timeZone).parts.formatToParts(epochMs)
   const value = (type: Intl.DateTimeFormatPartTypes): string => parts.find(part => part.type === type)?.value ?? ''
-  const offsetName = value('timeZoneName')
   return {
-    date: `${value('year')}-${value('month')}-${value('day')}`,
+    date: `${value('year').padStart(4, '0')}-${value('month')}-${value('day')}`,
     time: `${value('hour')}:${value('minute')}:${value('second')}`,
-    offset: offsetName === 'GMT' ? '+00:00' : offsetName.replace(/^GMT/, ''),
+    offset: normalizeOffset(value('timeZoneName')),
   }
+}
+
+/** Widest instant a `Date` represents, in milliseconds: 100 million days from the epoch. */
+const MAX_DATE_MILLISECONDS = 8_640_000_000_000_000
+
+/**
+ * Read the calendar year of one instant on the wall clock of a zone. The year
+ * is the one {@link wallClock} renders, so a zone's offset is already applied.
+ * @param epochMs - Unix epoch milliseconds.
+ * @param timeZone - IANA zone name.
+ * @returns the year, with years before 1 CE counting down from zero, or NaN for an instant no `Date` represents.
+ */
+export function wallClockYear(epochMs: number, timeZone: string): number {
+  if (!Number.isFinite(epochMs) || Math.abs(epochMs) > MAX_DATE_MILLISECONDS) return Number.NaN
+  const [, sign, hour = '0', minute = '0', second = '0'] = /^([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(wallClock(epochMs, timeZone).offset) ?? []
+  if (sign === undefined) return Number.NaN
+  const seconds = Number(hour) * 3_600 + Number(minute) * 60 + Number(second)
+  return new Date(epochMs + (sign === '-' ? -seconds : seconds) * 1000).getUTCFullYear()
 }
 
 /**

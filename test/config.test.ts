@@ -45,6 +45,20 @@ test('a negative or fractional duration is refused with the field named', () => 
   assert.throws(() => resolveConfig({ minGapMs: 1.5 }), /time-awareness: minGapMs/)
   assert.throws(() => resolveConfig({ clockRefreshMs: -1 }), /time-awareness: clockRefreshMs/)
   assert.throws(() => resolveConfig({ clockRefreshMs: Number.NaN }), /time-awareness: clockRefreshMs/)
+  assert.throws(() => resolveConfig({ minGapMs: Number.NaN }), /time-awareness: minGapMs must be a non-negative safe integer, got NaN/)
+})
+
+test('a guidanceText that is not text is refused with the field named', () => {
+  // The loader schema rejects or coerces such a value first; a programmatic caller still learns which field is wrong.
+  assert.throws(
+    // @ts-expect-error the interface asks for text; a non-string is the value this check exists for
+    () => resolveConfig({ guidanceText: 7 }),
+    /time-awareness: guidanceText must be a string, got number/,
+  )
+})
+
+test("'UTC' is accepted as a configured zone", () => {
+  assert.equal(resolveConfig({ timeZone: 'UTC' }).timeZone, 'UTC')
 })
 
 test('a zone the platform does not know is refused at load', () => {

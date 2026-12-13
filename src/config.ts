@@ -50,7 +50,7 @@ export const DEFAULTS = {
 
 /** {@link Config} with every default applied and every value validated. */
 export interface ResolvedSettings {
-  /** Canonical IANA name of the zone every rendering uses. */
+  /** IANA zone every rendering uses, spelled as configured, or the Node process zone's name. */
   readonly timeZone: string
   /** Whether send-time notices are appended. */
   readonly annotate: boolean
@@ -75,14 +75,24 @@ function nonNegativeInteger(value: number, field: string): number {
   return value
 }
 
+/** The configured text without surrounding whitespace, or undefined when it is absent or empty. */
+function trimmedText(value: string | undefined, field: string): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') {
+    throw new TypeError(`time-awareness: ${field} must be a string, got ${typeof value}`)
+  }
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
 /**
  * Apply every default and validate the result.
  * @param config - the configuration the loader validated, or a partial one in tests.
  * @returns the settings every module reads.
- * @throws TypeError when a duration or the zone is invalid.
+ * @throws TypeError when a duration, the guidance text, or the zone is invalid.
  */
 export function resolveConfig(config: Config): ResolvedSettings {
-  const guidanceText = config.guidanceText?.trim()
+  const guidanceText = trimmedText(config.guidanceText, 'guidanceText')
   return {
     timeZone: resolveZone(config.timeZone === undefined ? {} : { timeZone: config.timeZone }),
     annotate: config.annotate ?? DEFAULTS.annotate,

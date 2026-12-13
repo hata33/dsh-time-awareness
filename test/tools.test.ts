@@ -230,6 +230,95 @@ test('a shift beyond the four-digit years fails with an actionable error', async
   )
 })
 
+test('an exact shift is bounded by the year the zone renders, not the UTC year', async () => {
+  // +14:00 has reached year 10000 while the UTC instant is still inside 9999.
+  const kiritimati = install(resolveConfig({ timeZone: 'Pacific/Kiritimati' }), () => CLOCK_TICK)
+  await assert.rejects(
+    callTool(kiritimati, 'time_shift', { datetime: '9999-12-31 12:00:00', amount: 720, unit: 'minutes' }),
+    expectArgsError('four-digit years'),
+  )
+  assert.equal(
+    await callTool(kiritimati, 'time_shift', { datetime: '9999-12-31 12:00:00', amount: 719, unit: 'minutes' }),
+    '9999-12-31 12:00:00 +719 minutes -> 9999-12-31 Friday 23:59:00 +14:00 (Pacific/Kiritimati)',
+  )
+  // -12:00 has fallen back into year 0 while the UTC instant is still inside 0001.
+  const west = install(resolveConfig({ timeZone: 'Etc/GMT+12' }), () => CLOCK_TICK)
+  await assert.rejects(
+    callTool(west, 'time_shift', { datetime: '0001-01-01 05:00:00', amount: -360, unit: 'minutes' }),
+    expectArgsError('four-digit years'),
+  )
+  assert.equal(
+    await callTool(west, 'time_shift', { datetime: '0001-01-01 05:00:00', amount: -300, unit: 'minutes' }),
+    '0001-01-01 05:00:00 -300 minutes -> 0001-01-01 Monday 00:00:00 -12:00 (Etc/GMT+12)',
+  )
+})
+
+test('a huge exact amount fails as a tool-arguments error rather than an invalid date', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  await assert.rejects(
+    callTool(tools, 'time_shift', { datetime: '2026-01-01 00:00:00', amount: 1e15, unit: 'hours' }),
+    expectArgsError('four-digit years'),
+  )
+})
+
+test('time_diff renders years below 1000 with four digits', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '0001-01-01 00:00:00', to: '0001-01-02 00:00:00' }),
+    '0001-01-01 00:00:00 -> 0001-01-02 00:00:00: 1d 0s later (24 hours, 1 days)',
+  )
+})
+
+test('time_shift keeps the time of day across the autumn setback and clamps leap days', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2026-10-31 09:00:00', amount: 1, unit: 'days' }),
+    '2026-10-31 09:00:00 +1 days -> 2026-11-01 Sunday 09:00:00 -05:00 (America/New_York)',
+  )
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2028-02-29 09:00:00', amount: 12, unit: 'months' }),
+    '2028-02-29 09:00:00 +12 months -> 2029-02-28 Wednesday 09:00:00 -05:00 (America/New_York)',
+  )
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2024-02-29 09:00:00', amount: 48, unit: 'months' }),
+    '2024-02-29 09:00:00 +48 months -> 2028-02-29 Tuesday 09:00:00 -05:00 (America/New_York)',
+  )
+})
+
+test('a zero shift leaves the instant unchanged and days cross the year edge', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2026-12-31 23:00:00', amount: 1, unit: 'days' }),
+    '2026-12-31 23:00:00 +1 days -> 2027-01-01 Friday 23:00:00 -05:00 (America/New_York)',
+  )
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2026-12-31 23:00:00', amount: 0, unit: 'months' }),
+    '2026-12-31 23:00:00 +0 months -> 2026-12-31 Thursday 23:00:00 -05:00 (America/New_York)',
+  )
+})
+
+test('the repeated wall hour of an autumn setback reads as the earlier instant', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  // 2026-11-01 01:30 occurs twice in New York; reading it as daylight time spans three hours to 03:30.
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '2026-11-01 01:30:00', to: '2026-11-01 03:30:00' }),
+    '2026-11-01 01:30:00 -> 2026-11-01 03:30:00: 3h 0s later (3 hours, 0.13 days)',
+  )
+  // 24 exact hours from the evening before cross a 25-hour local day.
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2026-10-31 17:00:00', amount: 24, unit: 'hours' }),
+    '2026-10-31 17:00:00 +24 hours -> 2026-11-01 Sunday 16:00:00 -05:00 (America/New_York)',
+  )
+})
+
+test('time_diff spans several years and counts the leap days', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '2020-01-01 00:00:00', to: '2026-01-01 00:00:00' }),
+    '2020-01-01 00:00:00 -> 2026-01-01 00:00:00: 2192d 0s later (52608 hours, 2192 days)',
+  )
+})
+
 test('the schemas let the registry reject unknown units, fractional amounts, and missing fields', () => {
   assert.ok(
     validateArgs(TIME_SHIFT_PARAMETERS, { datetime: '2026-01-01 09:00:00', amount: 1, unit: 'fortnights' }).length > 0,
