@@ -25,7 +25,6 @@ jobs:
     timeout-minutes: 30
     env:
       DSH_VERSION: 0.2.3-alpha.4
-      DSH_BIN: ${{ runner.temp }}/harness/node_modules/@deepseek-ai/dsh/lib/bin.js
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -34,8 +33,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The runner context is unavailable in a job's env, so the launcher path is exported from this step.
       - name: Install the published harness
-        run: npm install --prefix "${{ runner.temp }}/harness" "@deepseek-ai/dsh@${DSH_VERSION}" "@deepseek-ai/dsh-llm-mock@${DSH_VERSION}" "@deepseek-ai/dsh-time-context@${DSH_VERSION}"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/harness" "@deepseek-ai/dsh@$DSH_VERSION" "@deepseek-ai/dsh-llm-mock@$DSH_VERSION" "@deepseek-ai/dsh-time-context@$DSH_VERSION"
+          echo "DSH_BIN=$RUNNER_TEMP/harness/node_modules/@deepseek-ai/dsh/lib/bin.js" >> "$GITHUB_ENV"
       - run: pnpm run bench:harness
       - run: pnpm run bench:overhead
       - run: pnpm run bench:behavior
