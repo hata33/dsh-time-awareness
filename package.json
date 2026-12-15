@@ -38,9 +38,12 @@
     "build": "tsdown",
     "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src test tsdown.config.ts",
+    "lint": "oxlint src test bench tsdown.config.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build",
+    "bench:harness": "node --import tsx bench/harness/run.ts",
+    "bench:overhead": "node --import tsx bench/overhead/run.ts",
+    "bench:behavior": "node --import tsx bench/behavior/run.ts"
   },
   "dependencies": {
     "@deepseek-ai/dsh-util-time": "0.2.3-alpha.4",

@@ -18,3 +18,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  bench:
+    name: Keyless benchmarks against the published harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DSH_VERSION: 0.2.3-alpha.4
+      DSH_BIN: ${{ runner.temp }}/harness/node_modules/@deepseek-ai/dsh/lib/bin.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the published harness
+        run: npm install --prefix "${{ runner.temp }}/harness" "@deepseek-ai/dsh@${DSH_VERSION}" "@deepseek-ai/dsh-llm-mock@${DSH_VERSION}" "@deepseek-ai/dsh-time-context@${DSH_VERSION}"
+      - run: pnpm run bench:harness
+      - run: pnpm run bench:overhead
+      - run: pnpm run bench:behavior

@@ -127,6 +127,10 @@ dsh plugin --profile <name> add /path/to/this/checkout
 - `zod` 钉在 `4.6.6`，即本版本的已发布 `@deepseek-ai/dsh-*` 包所依赖的版本。多出一份副本会让会话投影的类型不兼容。
 - `@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/cordis` 同时声明在 `peerDependencies` 和 `devDependencies` 中，因此加载的是宿主的实例。
 
+## 基准
+
+三个基准从单元测试之外度量本包，都不需要模型密钥：在真实 harness 中的回归运行、事件与步骤路径上的开销、以及只在设置了密钥时才请求模型的行为评测。见 [bench/README.zh.md](bench/README.zh.md)。
+
 ## 局限与路线图
 
 - Harness 的 API 尚未稳定。本包针对 `0.2.3-alpha.4` 构建和验证，并拒绝其他发布线。

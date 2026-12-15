@@ -127,6 +127,10 @@ dsh plugin --profile <name> add /path/to/this/checkout
 - `zod` is pinned to `4.6.6`, the version the published `@deepseek-ai/dsh-*` packages of this release depend on. A second copy makes the session projection types incompatible.
 - `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-tools`, and `@deepseek-ai/cordis` are declared in both `peerDependencies` and `devDependencies`, so the host's instances are the ones loaded.
 
+## Benchmarks
+
+Three benchmarks measure this package from outside the unit tests and need no model key: a regression run through a real harness, the overhead on the event and step paths, and a behavior evaluation that asks a model only when a key is set. See [bench/README.md](bench/README.md).
+
 ## Limitations and roadmap
 
 - Harness APIs are pre-stable. The package is built and verified against `0.2.3-alpha.4` and refuses other release lines.
