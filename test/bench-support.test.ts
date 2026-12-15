@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { zstdCompressSync } from 'node:zlib'
 import { formatDuration, medianOf, measure, measureAsync, resultDigest } from '../bench/support/measure.ts'
+import { readingLag } from '../bench/harness/lag.ts'
 import { findSessionDirectory, readSessionEvents, textOf } from '../bench/support/session-log.ts'
 import type { LogEvent } from '../bench/support/session-log.ts'
 
@@ -84,6 +85,18 @@ test('the text of a logged message joins its text blocks', () => {
   assert.equal(textOf({ content: [{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }] }), 'a b')
   assert.equal(textOf({ content: [] }), '')
   assert.equal(textOf(undefined), '')
+})
+
+test('a reading is dated against the second of the insertion, because it states no milliseconds', () => {
+  // 10:20:37.900 on this process's clock.
+  const insertedAt = new Date(2026, 11, 14, 10, 20, 37, 900).getTime()
+  assert.equal(readingLag({ date: '2026-12-14', time: '10:20:37' }, insertedAt), 0)
+  assert.equal(readingLag({ date: '2026-12-14', time: '10:20:38' }, insertedAt), 1_000)
+  // A reading from the second before the insertion means the clock ran backwards.
+  assert.equal(readingLag({ date: '2026-12-14', time: '10:20:36' }, insertedAt), -1_000)
+  assert.equal(readingLag({ date: '2026-12-14', time: '10:21:07' }, insertedAt), 30_000)
+  assert.equal(readingLag({ date: '2026-12-14', time: '10:21:08' }, insertedAt), 31_000)
+  assert.ok(Number.isNaN(readingLag(undefined, insertedAt)))
 })
 
 function busyWait(milliseconds: number): () => void {

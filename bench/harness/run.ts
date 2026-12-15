@@ -10,12 +10,16 @@ import type { BenchHome, Harness, Overlays, PromptInput } from '../support/harne
 import { CheckList, heading } from '../support/report.ts'
 import { textOf } from '../support/session-log.ts'
 import type { LogEvent } from '../support/session-log.ts'
+import { readingLag } from './lag.ts'
+import type { StatedInstant } from './lag.ts'
 
 /** How one user-role event reaches the model. */
 type Role = 'user' | 'notice' | 'clock' | 'first-party' | 'other'
 
 /** Milliseconds a scenario waits between two prompts, so the second has a measurable gap. */
 const PAUSE_MS = 2_000
+/** Largest lag a clock reading may have behind the first prompt it answers. */
+const MAX_READING_LAG_MS = 30_000
 
 function roleOf(event: LogEvent): Role | undefined {
   if (event.type !== 'user/message') return undefined
@@ -57,13 +61,6 @@ function localClock(epochMs: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
-/** Epoch of a wall-clock `YYYY-MM-DD HH:mm:ss` on this process's clock. */
-function epochOf(date: string, time: string): number {
-  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
-  const [hour = 0, minute = 0, second = 0] = time.split(':').map(Number)
-  return new Date(year, month - 1, day, hour, minute, second).getTime()
-}
-
 function toolNames(events: readonly LogEvent[]): string[] {
   const header = events.find(event => event.type === 'request/header')
   return (header?.data?.header?.tools ?? []).map(tool => tool.name ?? '?')
@@ -75,7 +72,7 @@ function guidanceOrder(events: readonly LogEvent[]): number | undefined {
 }
 
 /** Every `HH:mm:ss` a clock reading states, with its date. */
-function statedInstant(text: string): { readonly date: string; readonly time: string } | undefined {
+function statedInstant(text: string): StatedInstant | undefined {
   const match = /(\d{4}-\d{2}-\d{2}) \w+ (\d{2}:\d{2}:\d{2})/.exec(text)
   return match === null ? undefined : { date: match[1] ?? '', time: match[2] ?? '' }
 }
@@ -100,17 +97,17 @@ const scenarios: readonly Scenario[] = [
       for (const name of ['time_now', 'time_shift', 'time_diff']) {
         checks.check(`the request header offers ${name}`, tools.includes(name), `${tools.length} tools`)
       }
-      const order = guidanceOrder(events)
-      checks.check('the system message carries the guidance section at order 300', order === 300, `order ${String(order)}`)
+      const guidanceAt = guidanceOrder(events)
+      checks.check('the system message carries the guidance section at order 300', guidanceAt === 300, `order ${String(guidanceAt)}`)
       const users = userEvents(events)
       const notices = noticeEvents(events)
       checks.check('one notice per user message', notices.length === users.length && users.length >= 2, `${notices.length} notices for ${users.length} messages`)
-      const order2 = commitOrder(events)
+      const order = commitOrder(events)
       let adjacent = true
-      order2.forEach((role, index) => {
-        if (role === 'user' && order2[index + 1] !== 'notice') adjacent = false
+      order.forEach((role, index) => {
+        if (role === 'user' && order[index + 1] !== 'notice') adjacent = false
       })
-      checks.note(`commit order: ${order2.join(' > ')}`)
+      checks.note(`commit order: ${order.join(' > ')}`)
       checks.check('each user message is followed directly by its notice', adjacent)
       checks.check('the first notice states a first message', /first message in this session/.test(textOf(notices[0]?.data)))
       const last = notices.at(-1)
@@ -135,11 +132,11 @@ const scenarios: readonly Scenario[] = [
       const first = insertions(events)[0]
       const stated = statedInstant(textOf(readings[0]?.data))
       // The reading samples the clock while the step is prepared, shortly after the prompt was inserted.
-      const lag = stated === undefined || first === undefined ? Number.NaN : epochOf(stated.date, stated.time) - first.time
+      const lag = first === undefined ? Number.NaN : readingLag(stated, first.time)
       checks.check(
         'the reading is taken shortly after the first prompt was inserted',
-        lag >= 0 && lag <= 30_000,
-        `${stated?.date ?? '?'} ${stated?.time ?? '?'}, ${(lag / 1000).toFixed(0)} s after the insertion`,
+        lag >= 0 && lag <= MAX_READING_LAG_MS,
+        `${stated?.date ?? '?'} ${stated?.time ?? '?'}, about ${(lag / 1000).toFixed(0)} s after the insertion`,
       )
     },
   },
