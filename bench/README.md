@@ -51,7 +51,7 @@ The 18 checks took six minutes from a source checkout, where each CLI start runs
 
 A second run stayed within noise except the last row, which was 0.46 ms: a cold zone is rendered once, so that row is a single sample per zone. A message that reports a browser zone costs about 240 microseconds more than one that does not, because validating the reported zone builds an `Intl.DateTimeFormat` on every call.
 
-**What the plugin adds to the model's input** compares two real sessions of two prompts each: the shipped `headless` profile alone, and the same profile with this package. The run below used the published harness `0.2.3-alpha.4`. Sizes are characters as logged.
+**What the plugin adds to the model's input** compares two real sessions of two prompts each: the shipped `headless` profile alone, and the same profile with this package. The run below used the published harness `0.2.3-alpha.4`. Sizes are characters as logged. The bare column changes with the platform and the working directory, because the profile's own context does; the added column is what the plugin contributes, and CI measured the same 2,104 characters on Linux.
 
 | | Bare | With plugin | Added |
 | --- | --- | --- | --- |
