@@ -32,6 +32,10 @@ export interface LogMessage {
     readonly sections?: readonly LogSection[]
   }
   readonly content?: readonly LogTextBlock[]
+  /** Tool call a tool message answers. */
+  readonly callId?: string
+  /** Whether a tool message reports a failed call. */
+  readonly isError?: boolean
 }
 
 /** The `data` of one logged event, limited to the members the benchmarks read. */
@@ -40,6 +44,12 @@ export interface LogData extends LogMessage {
   readonly header?: { readonly tools?: readonly { readonly name?: string }[] }
   readonly inserted?: readonly LogMessage[]
   readonly target?: string
+  /** How a splice ended, for example `canceled` when the inbox dropped its claims. */
+  readonly outcome?: string
+  /** Tool a `tool/call` event names, with its arguments as the model wrote them. */
+  readonly callId?: string
+  readonly name?: string
+  readonly arguments?: string
 }
 
 /** One committed session event. */

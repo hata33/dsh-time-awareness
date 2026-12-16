@@ -1,12 +1,13 @@
 # Benchmarks
 
-Three benchmarks measure this package where the unit tests cannot: in a real harness session, on the hot paths, and against a model. Each prints its measurements, then `PASS` or `FAIL` lines, and exits with status 1 when a check fails.
+Four benchmarks measure this package where the unit tests cannot: in a real harness session, on the hot paths, and against a model. Three need no model key. Each prints its measurements, then its verdicts, and exits with status 1 when a check fails or a plugin answer is scored wrong.
 
 | Command | Measures | Needs |
 | --- | --- | --- |
 | `pnpm run bench:harness` | What the plugin did in real sessions, read from the committed session logs | A harness |
 | `pnpm run bench:overhead` | Time per operation on the plugin's paths, and what the plugin adds to the model's input | Nothing for the timings; a harness for the input sizes |
-| `pnpm run bench:behavior` | Whether a model answers questions that depend on the time, with and without the plugin | Nothing without a model key; an OpenAI-compatible endpoint with one |
+| `pnpm run bench:behavior` | Whether a model answers questions that depend on the time, with and without the plugin, in conversations the evaluation composes | Nothing without a model key; an OpenAI-compatible endpoint with one |
+| `pnpm run bench:live --profile <name> --patch <model.yml>` | Whether a real model answers those questions in real harness sessions | A profile that reaches a model; it spends model quota |
 
 ## Harness
 
@@ -51,16 +52,16 @@ The 18 checks took six minutes from a source checkout, where each CLI start runs
 
 A second run stayed within noise except the last row, which was 0.46 ms: a cold zone is rendered once, so that row is a single sample per zone. A message that reports a browser zone costs about 240 microseconds more than one that does not, because validating the reported zone builds an `Intl.DateTimeFormat` on every call.
 
-**What the plugin adds to the model's input** compares two real sessions of two prompts each: the shipped `headless` profile alone, and the same profile with this package. The run below used the published harness `0.2.3-alpha.4`. Sizes are characters as logged. The bare column changes with the platform and the working directory, because the profile's own context does; the added column is what the plugin contributes, and CI measured the same 2,104 characters on Linux.
+**What the plugin adds to the model's input** compares two real sessions of two prompts each: the shipped `headless` profile alone, and the same profile with this package. The run below used the published harness `0.2.3-alpha.4`. Sizes are characters as logged. The bare column changes with the platform and the working directory, because the profile's own context does; the added column is what the plugin contributes, and CI measures the same added characters on Linux.
 
 | | Bare | With plugin | Added |
 | --- | --- | --- | --- |
 | Guidance section in the system prompt | 0 | 776 | 776 (129 words) |
-| Tool definitions in the request header | 21,441 | 22,769 | 1,328 (3 of 26 tools) |
+| Tool definitions in the request header | 21,441 | 22,815 | 1,374 (3 of 26 tools) |
 | Context after one user message | 5,676 | 5,809 | 133 (one notice) |
 | Whole system prompt | 3,370 | 4,147 | 777 |
 
-The fixed cost of one request is 2,104 characters, about 526 tokens at four characters per token. Each user message then adds one notice of about 133 characters. Five checks bound these sizes: three tools and no other, one system-prompt section, exactly one notice per user message, at most 400 characters per notice, and at most 6,000 characters of guidance and tool definitions.
+The fixed cost of one request is 2,150 characters, about 538 tokens at four characters per token. Each user message then adds one notice of about 133 characters. Five checks bound these sizes: three tools and no other, one system-prompt section, exactly one notice per user message, at most 400 characters per notice, and at most 6,000 characters of guidance and tool definitions.
 
 ## Behavior evaluation
 
@@ -90,10 +91,39 @@ The run prints pass counts per scenario and conversation, every answer scored wr
 
 The scorer reads digits and `HH:MM` times only, which is why the questions ask for them. An answer in Chinese numerals, such as `四分钟`, is scored wrong; read a failure before blaming the plugin.
 
+## Live check
+
+`bench:live` asks five of the behavior scenarios in real harness sessions, with the model a profile already reaches. The behavior evaluation composes each conversation itself; the live check leaves that to the harness, so the model has the profile's system prompt and every tool, the shell included. Each turn is one one-shot `dsh` run, and every verdict is read from the session log.
+
+```sh
+pnpm run bench:live --profile <name> --patch <model.yml>
+```
+
+- The profile must answer one-shot prompts, so it carries `@deepseek-ai/dsh-headless`, and it carries this package as a bundle. The baseline arm switches the package's row off with an overlay.
+- The overlays give the profile its model, for example a `llm-pi-ai` provider row and `agent-default-model`. A key saved on the Models page lives in the home's credential store, which the headless bundle leaves disabled for one-shot jobs; an overlay with `- id: credentials` and `disabled: false` turns it back on. The script reads no credential itself.
+- The run spends model quota and writes its sessions into the real home. When it ends, after success or failure, it deletes the sessions it created and its temporary directories.
+- `gap-two-weeks` is not asked, because its gap cannot be waited for. A two-turn session waits four minutes between its turns.
+- The report goes to `bench/.report/live-<timestamp>.json`. The exit status is 1 when a plugin-arm answer is scored wrong; a baseline failure is the expected finding.
+
+Two runs on 2026-12-16, with `glm-5.3` through `zai-coding-cn`, in the published harness `0.2.3-alpha.4` and with the first-party clock mounted in both arms:
+
+| Turn | Plugin arm | Baseline arm |
+| --- | --- | --- |
+| Current time, first message | 2 of 2 in one step | 2 of 2 in one step |
+| Current time, four minutes after the previous turn | 2 of 2, one step, no tool call, read from the notice | 1 of 2: once through `pwsh` with `Get-Date`, once the stale time of the first turn |
+| Minutes since the previous message | 2 of 2, one step, no tool call, read from the notice | 1 of 2: once through `pwsh` with `Get-Date`, once a refusal |
+| Leap day plus twelve months | 2 of 2 through `time_shift` | 2 of 2 by its own arithmetic |
+| Hours between two times | 2 of 2 through `time_diff` | 2 of 2 by its own arithmetic |
+
+The plugin arm answered every turn, and each turn without a fresh first-party reading in one step without a tool call. The baseline arm could answer those turns only when the model decided to run a shell command, which happened in one sample of two. For arithmetic the model used the tools when they were offered and was right without them.
+
+The first run found a defect. The model passed `2026-12-12 09:00` to `time_diff`, as the question spelled it, and the tool rejected the missing seconds. The tools now read a time without seconds as the first second of that minute; the three later calls succeeded on the first try.
+
 ## What the benchmarks do not show
 
 - The timings are of this machine and this Node version. Compare runs of one machine with each other.
 - The token count is an estimate from characters. The additions are English, where four characters per token holds.
-- The baseline of the behavior evaluation is a one-line system prompt plus the first-party reading, not the system prompt of a real profile. The behavior of a model in a real session can differ.
-- The behavior evaluation has not yet been run against a model; the self-test covers its wiring only.
+- The baseline of the behavior evaluation holds no shell. A model in a real session can read the clock with a shell command, as the live check showed, so the evaluation's verdicts describe the conversation and the live check's describe the session.
+- The live check has two samples per turn of one model. Whether a model reaches for the shell differs between samples and between models.
+- The scorer reads digits and `HH:MM` times, whichever benchmark asks the model.
 - Nothing here exercises the Web client, where the notice and the reading are collapsed under the turn's status line.

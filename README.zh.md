@@ -129,7 +129,7 @@ dsh plugin --profile <name> add /path/to/this/checkout
 
 ## 基准
 
-三个基准从单元测试之外度量本包，都不需要模型密钥：在真实 harness 中的回归运行、事件与步骤路径上的开销、以及只在设置了密钥时才请求模型的行为评测。见 [bench/README.zh.md](bench/README.zh.md)。
+四个基准从单元测试之外度量本包：在真实 harness 中的回归运行、事件与步骤路径上的开销、行为评测、以及用真实模型在真实 harness 会话里做的真实会话检查。前三个不需要模型密钥。见 [bench/README.zh.md](bench/README.zh.md)。
 
 ## 局限与路线图
 

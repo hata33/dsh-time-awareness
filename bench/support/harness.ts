@@ -32,6 +32,10 @@ export interface Harness {
   readonly mode: LauncherMode
   /** Directory that identifies the installation in a report. */
   readonly root: string
+  /** The launcher: its executable and the arguments that precede those of one invocation. */
+  readonly command: readonly string[]
+  /** Directory the launcher must start in; undefined when it starts in any directory. */
+  readonly directory: string | undefined
   /**
    * Run one dsh CLI invocation.
    * @param args - arguments after `dsh`.
@@ -256,15 +260,20 @@ function nearestNodeModules(directory: string): string | undefined {
   }
 }
 
+/** The options with `directory` as the working directory when the caller named none. */
+function inDirectory(options: RunOptions | undefined, directory: string | undefined): RunOptions | undefined {
+  return options?.cwd === undefined && directory !== undefined ? { ...options, cwd: directory } : options
+}
+
 function sourceHarness(source: string): Harness {
   const command = [process.execPath, pnpmEntry(), '--dir', source, 'dsh']
   return {
     mode: 'source',
     root: source,
-    run: (args, options) => {
-      const base: RunOptions = { cwd: options?.cwd ?? source }
-      return launch(command, args, options?.env === undefined ? base : { ...base, env: options.env })
-    },
+    command,
+    // The source launch resolves workspace imports through the checkout's tsconfig, so it starts nowhere else.
+    directory: source,
+    run: (args, options) => launch(command, args, inDirectory(options, source)),
     entry: packageName => packageEntry(findWorkspacePackage(source, packageName), packageName),
   }
 }
@@ -275,6 +284,8 @@ function npmHarness(bin: string): Harness {
   return {
     mode: 'npm',
     root: nodeModules,
+    command: [process.execPath, bin],
+    directory: undefined,
     run: (args, options) => launch([process.execPath, bin], args, options),
     entry: packageName => packageEntry(join(nodeModules, ...packageName.split('/')), packageName),
   }

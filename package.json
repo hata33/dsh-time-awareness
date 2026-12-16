@@ -43,7 +43,8 @@
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build",
     "bench:harness": "node --import tsx bench/harness/run.ts",
     "bench:overhead": "node --import tsx bench/overhead/run.ts",
-    "bench:behavior": "node --import tsx bench/behavior/run.ts"
+    "bench:behavior": "node --import tsx bench/behavior/run.ts",
+    "bench:live": "node --import tsx bench/live/run.ts"
   },
   "dependencies": {
     "@deepseek-ai/dsh-util-time": "0.2.3-alpha.4",

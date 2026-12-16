@@ -129,7 +129,7 @@ dsh plugin --profile <name> add /path/to/this/checkout
 
 ## Benchmarks
 
-Three benchmarks measure this package from outside the unit tests and need no model key: a regression run through a real harness, the overhead on the event and step paths, and a behavior evaluation that asks a model only when a key is set. See [bench/README.md](bench/README.md).
+Four benchmarks measure this package from outside the unit tests: a regression run through a real harness, the overhead on the event and step paths, a behavior evaluation, and a live check in real harness sessions with a real model. The first three need no model key. See [bench/README.md](bench/README.md).
 
 ## Limitations and roadmap
 
