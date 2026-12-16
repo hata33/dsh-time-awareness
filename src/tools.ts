@@ -60,8 +60,14 @@ type RequiredString = StringValueSchemaSpec & { readonly required: true }
 /** Schema of one required integer parameter. */
 type RequiredInteger = IntegerValueSchemaSpec & { readonly required: true }
 
-/** Shape a `datetime`, `from`, or `to` parameter must spell. */
-const WALL_CLOCK_PATTERN = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}:\d{2}))?$/
+/**
+ * Shape a `datetime`, `from`, or `to` parameter must spell: a date, optionally
+ * a time whose seconds default to zero.
+ */
+const WALL_CLOCK_PATTERN = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2})(?::(\d{2}))?)?$/
+
+/** The spellings {@link WALL_CLOCK_PATTERN} accepts, as the parameter descriptions and diagnostics state them. */
+const WALL_CLOCK_FORMATS = '"YYYY-MM-DD", "YYYY-MM-DD HH:mm", or "YYYY-MM-DD HH:mm:ss"'
 
 /**
  * Model-facing parameter schema of `time_now`, which reads no parameters.
@@ -81,7 +87,7 @@ export const TIME_SHIFT_PARAMETERS: {
   datetime: {
     type: 'string',
     required: true,
-    description: 'Wall-clock datetime "YYYY-MM-DD" or "YYYY-MM-DD HH:mm:ss" in the configured time zone.',
+    description: `Wall-clock datetime ${WALL_CLOCK_FORMATS} in the configured time zone.`,
   },
   amount: {
     type: 'integer',
@@ -107,7 +113,7 @@ export const TIME_DIFF_PARAMETERS: {
   from: {
     type: 'string',
     required: true,
-    description: 'Start datetime "YYYY-MM-DD" or "YYYY-MM-DD HH:mm:ss" in the configured time zone.',
+    description: `Start datetime ${WALL_CLOCK_FORMATS} in the configured time zone.`,
   },
   to: {
     type: 'string',
@@ -151,15 +157,15 @@ function formatTotal(value: number): string {
  * Parse one wall-clock parameter.
  * @param value - the model-supplied text.
  * @param field - the parameter name the diagnostics name.
- * @returns the parsed fields; a date-only value reads as midnight.
+ * @returns the parsed fields; a date-only value reads as midnight, and a time without seconds as the first second of that minute.
  * @throws ToolArgsError when the text does not spell the format or names an impossible calendar value.
  */
 function parseWallClock(value: string, field: string): LocalCalendarTime {
-  const [, date = '', timeOfDay = '00:00:00'] = WALL_CLOCK_PATTERN.exec(value) ?? []
+  const [, date = '', hourMinute = '00:00', second = '00'] = WALL_CLOCK_PATTERN.exec(value) ?? []
   if (date === '') {
-    throw new ToolArgsError([`${field} must be "YYYY-MM-DD" or "YYYY-MM-DD HH:mm:ss", got ${JSON.stringify(value)}`])
+    throw new ToolArgsError([`${field} must be ${WALL_CLOCK_FORMATS}, got ${JSON.stringify(value)}`])
   }
-  const parsed = parseLocalCalendar(date, timeOfDay)
+  const parsed = parseLocalCalendar(date, `${hourMinute}:${second}`)
   if (parsed.kind === 'rejected') {
     throw new ToolArgsError([`${field} names a calendar value that does not exist: ${JSON.stringify(value)} (${parsed.reason}); give real month, day, hour, minute, and second fields`])
   }

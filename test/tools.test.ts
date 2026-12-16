@@ -161,6 +161,30 @@ test('time_shift accepts negative amounts and date-only input', async () => {
   )
 })
 
+test('a time without seconds reads as the first second of that minute', async () => {
+  const tools = install(NEW_YORK, () => CLOCK_TICK)
+  assert.equal(
+    await callTool(tools, 'time_shift', { datetime: '2026-03-08 09:00', amount: -1, unit: 'days' }),
+    '2026-03-08 09:00 -1 days -> 2026-03-07 Saturday 09:00:00 -05:00 (America/New_York)',
+  )
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '2026-12-12 09:00', to: '2026-12-14 12:30' }),
+    '2026-12-12 09:00:00 -> 2026-12-14 12:30:00: 2d 3h 30m 0s later (51.5 hours, 2.15 days)',
+  )
+  assert.equal(
+    await callTool(tools, 'time_diff', { from: '2026-12-12', to: '2026-12-14 12:30' }),
+    '2026-12-12 00:00:00 -> 2026-12-14 12:30:00: 2d 12h 30m 0s later (60.5 hours, 2.52 days)',
+  )
+  await assert.rejects(callTool(tools, 'time_diff', { from: '2026-12-12 09', to: '2026-12-14 12:30' }), expectArgsError('from', 'YYYY-MM-DD HH:mm'))
+  await assert.rejects(callTool(tools, 'time_diff', { from: '2026-12-12 09:00', to: '2026-12-14 12:30:00.5' }), expectArgsError('to', 'YYYY-MM-DD HH:mm:ss'))
+})
+
+test('the wall-clock parameters state the formats they accept', () => {
+  const formats = /"YYYY-MM-DD", "YYYY-MM-DD HH:mm", or "YYYY-MM-DD HH:mm:ss"/
+  assert.match(TIME_SHIFT_PARAMETERS.datetime.description ?? '', formats)
+  assert.match(TIME_DIFF_PARAMETERS.from.description ?? '', formats)
+})
+
 test('time_diff reports the signed span with hour and day totals', async () => {
   const tools = install(NEW_YORK, () => CLOCK_TICK)
   assert.equal(
@@ -189,7 +213,7 @@ test('time_shift rejects a datetime outside the accepted format', async () => {
   const tools = install(NEW_YORK, () => CLOCK_TICK)
   await assert.rejects(
     callTool(tools, 'time_shift', { datetime: 'March 8 2026', amount: 1, unit: 'days' }),
-    expectArgsError('datetime', 'YYYY-MM-DD'),
+    expectArgsError('datetime', '"YYYY-MM-DD", "YYYY-MM-DD HH:mm", or "YYYY-MM-DD HH:mm:ss"'),
   )
 })
 
