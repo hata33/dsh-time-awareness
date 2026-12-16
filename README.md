@@ -136,4 +136,5 @@ Four benchmarks measure this package from outside the unit tests: a regression r
 - Harness APIs are pre-stable. The package is built and verified against `0.2.3-alpha.4` and refuses other release lines.
 - The projection retains the last 64 user insertions. A message the harness re-queues after its own record has left that window is stamped with the re-queue time.
 - `clientTimeZone` is read from the message source as the Web Host records it; the published `0.2.3-alpha.4` types do not declare the field.
+- Boundary with the built-in clock: this package exists for what `@deepseek-ai/dsh-time-context` does not cover — the send time of the user's messages, and time in profiles that mount no clock. If a future harness release states the send time in its own reading or mounts the clock in the remaining shipped profiles, this package narrows accordingly: the overlapping listeners and config fields are retired in the release that tracks such a change, and the tools and the guidance remain only while they still add to what the model computes by itself.
 - Planned: a time axis in compaction summaries, and npm publication.
