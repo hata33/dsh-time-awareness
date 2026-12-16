@@ -97,15 +97,17 @@
 
 ```sh
 pnpm run bench:live --profile <name> --patch <model.yml>
+pnpm run bench:live --profile <name> --patch <model.yml> --samples 3
 ```
 
-- 该 profile 必须能回答一次性提示词（即带有 `@deepseek-ai/dsh-headless`），并把本包作为 bundle 之一。基线组用一个覆盖层关掉本包的那一行。
+- 该 profile 必须能回答一次性提示词（即带有 `@deepseek-ai/dsh-headless`），并把本包作为 bundle 之一。三个组各跑一遍每个会话：**基线组**用覆盖层关掉本包的那一行；**插件组**按 profile 原样运行；**prompt 组**同样关掉本包，但加一句系统提示，指示模型用 shell 读时钟——这是只靠提示词能采取的最强策略，也正是插件必须打赢的对手。
+- `--samples <n>`（1 到 5）把整个矩阵跑 n 遍，按样本和汇总两种口径报告。样本量是对付“模型用不用 shell 因轮次而异”的唯一办法。
 - 覆盖层给 profile 指定模型，例如一行 `llm-pi-ai` 提供方配置和 `agent-default-model`。在模型页面保存的密钥存在 home 的凭据库里，而 headless bundle 对一次性任务是关闭它的；用带有 `- id: credentials` 和 `disabled: false` 的覆盖层可以重新打开。脚本自己不读取任何凭据。
 - 运行会消耗模型额度，并把它的会话写进真实的 home。无论成败，结束时它会删除自己创建的会话和临时目录。
 - 不问 `gap-two-weeks`，因为等不了那么久。两轮的会话在两轮之间等待四分钟。
 - 报告写入 `bench/.report/live-<时间戳>.json`。插件组有回答被判错时退出状态为 1；基线组的失败是预期中的发现。
 
-2026-12-16 的两次运行，模型为 `zai-coding-cn` 提供的 `glm-5.3`，harness 为已发布的 `0.2.3-alpha.4`，两组都挂载了第一方时钟：
+2026-12-16 的两次运行，模型为 `zai-coding-cn` 提供的 `glm-5.3`，harness 为已发布的 `0.2.3-alpha.4`，所有组都挂载了第一方时钟。这两次运行早于 prompt 组和 `--samples`，所以每格是两组各两个样本：
 
 | 轮次 | 插件组 | 基线组 |
 | --- | --- | --- |

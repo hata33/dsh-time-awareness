@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseLiveArgs } from '../bench/live/args.ts'
+import { parseLiveArgs, MAX_SAMPLES } from '../bench/live/args.ts'
+import { tallyOf, tallies } from '../bench/live/tally.ts'
 import { insertionsOf, turnEvidence } from '../bench/live/evidence.ts'
 import type { LogEvent } from '../bench/support/session-log.ts'
+
+test('the sample count is capped so one invocation cannot run away', () => {
+  assert.equal(MAX_SAMPLES, 5)
+})
 
 /** 2026-12-16T01:36:00Z. */
 const NOW = Date.UTC(2026, 11, 16, 1, 36)
@@ -65,13 +70,47 @@ test('turnEvidence reads the context and the calls of one turn and stops at the 
   assert.deepEqual(turnEvidence(LOG, 2), { contextKinds: [], tools: [] })
 })
 
-test('the live check is started with a profile and any number of overlays', () => {
-  assert.deepEqual(parseLiveArgs(['--profile', 'time-live', '--patch', 'a.yml', '--patch', 'b.yml']), { profile: 'time-live', patches: ['a.yml', 'b.yml'] })
-  assert.deepEqual(parseLiveArgs(['--profile', 'time-live']), { profile: 'time-live', patches: [] })
+test('the live check is started with a profile, overlays, and an optional sample count', () => {
+  assert.deepEqual(parseLiveArgs(['--profile', 'time-live', '--patch', 'a.yml', '--patch', 'b.yml']), { profile: 'time-live', patches: ['a.yml', 'b.yml'], samples: 1 })
+  assert.deepEqual(parseLiveArgs(['--profile', 'time-live', '--samples', '3']), { profile: 'time-live', patches: [], samples: 3 })
   // Nothing runs until a profile is named.
   assert.throws(() => parseLiveArgs([]), /--profile/)
   assert.throws(() => parseLiveArgs(['--patch', 'a.yml']), /--profile/)
   assert.throws(() => parseLiveArgs(['--profile']), /needs a value/)
   assert.throws(() => parseLiveArgs(['--profile', '--patch']), /needs a value/)
-  assert.throws(() => parseLiveArgs(['--sessions', '3']), /expected --profile <name> or --patch <path>/)
+  assert.throws(() => parseLiveArgs(['--sessions', '3']), /expected --profile <name>, --patch <path>, or --samples <n>/)
+  assert.throws(() => parseLiveArgs(['--profile', 'p', '--samples']), /--samples needs a count/)
+  assert.throws(() => parseLiveArgs(['--profile', 'p', '--samples', '0']), /from 1 through/)
+  assert.throws(() => parseLiveArgs(['--profile', 'p', '--samples', '2.5']), /from 1 through/)
+})
+
+test('the prompt arm is a plain plugin module that registers one system-prompt section', async () => {
+  const arm = await import('../bench/live/prompt-arm.mjs') as { name: string; inject: string[]; apply: (ctx: { systemPrompt: { section(section: { name: string; text: string }): () => void } }) => () => void }
+  assert.equal(arm.name, 'time-prompt-arm')
+  assert.deepEqual(arm.inject, ['systemPrompt'])
+  const sections: { name: string; text: string }[] = []
+  const disposer = arm.apply({ systemPrompt: { section(section) { sections.push(section); return () => sections.pop() } } })
+  assert.equal(sections.length, 1)
+  assert.match(sections[0]?.text ?? '', /shell command/)
+  // The instruction must not claim facts the prompt cannot have: it defers to the clock, it never states one.
+  assert.doesNotMatch(sections[0]?.text ?? '', /\d{2}:\d{2}/)
+  assert.equal(typeof disposer, 'function')
+})
+
+test('tallies count pass rates per scenario and arm across samples', () => {
+  const scenario = { id: 'clock-first' } as never
+  const answer = (arm: 'baseline' | 'plugin' | 'prompt', sample: number, ok: boolean) => ({ scenario, arm, sample, ok }) as never
+  const scored = [
+    answer('baseline', 1, true), answer('baseline', 2, false),
+    answer('plugin', 1, true), answer('plugin', 2, true),
+    answer('prompt', 1, true), answer('prompt', 2, true),
+  ]
+  const rows = tallies(scored)
+  assert.deepEqual(rows.map(row => [row.arm, row.passed, row.total]), [
+    ['baseline', 1, 2],
+    ['plugin', 2, 2],
+    ['prompt', 2, 2],
+  ])
+  assert.deepEqual(tallies([]), [])
+  assert.deepEqual(tallyOf(scored, 'absent', 'plugin'), { scenario: 'absent', arm: 'plugin', passed: 0, total: 0 })
 })

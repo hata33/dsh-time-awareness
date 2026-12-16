@@ -22,12 +22,13 @@ import { parseLiveArgs } from './args.ts'
 import type { LiveOptions } from './args.ts'
 import { insertionsOf, turnEvidence } from './evidence.ts'
 import type { TurnEvidence } from './evidence.ts'
+import { tallyOf } from './tally.ts'
 
-/** A composition the check compares: this package switched off, or as the profile carries it. */
-type Arm = 'baseline' | 'plugin'
+/** A composition the check compares: this package switched off, as the profile carries it, or replaced by a system-prompt sentence. */
+type Arm = 'baseline' | 'plugin' | 'prompt'
 
-/** Both arms, in the order each session asks them. */
-const ARMS: readonly Arm[] = ['baseline', 'plugin']
+/** All arms, in the order each session asks them. */
+const ARMS: readonly Arm[] = ['baseline', 'plugin', 'prompt']
 /** Pause between the two turns of a session; the first-party clock adds no reading inside its ten-minute refresh. */
 const GAP_MS = 4 * 60_000
 /** Directory the JSON evidence is written to. */
@@ -74,6 +75,8 @@ interface StreamEvent {
 /** What one turn answered. */
 export interface Played {
   readonly arm: Arm
+  /** One-based index of the sample this turn belongs to. */
+  readonly sample: number
   readonly session: string
   readonly turn: number
   readonly sessionId: string
@@ -96,8 +99,10 @@ interface Run {
   readonly options: LiveOptions
   /** The real home the sessions are written to. */
   readonly home: string
-  /** Overlay that switches this package off for the baseline arm. */
+  /** Overlay that switches this package off for the baseline and prompt arms. */
   readonly off: string
+  /** Overlay that adds the system-prompt sentence of the prompt arm. */
+  readonly promptArm: string
   /** Directory the one-shot runs start in. */
   readonly workingDirectory: string
   /** Session ids this run created. */
@@ -124,13 +129,15 @@ function launch(harness: Harness, args: readonly string[], cwd: string): Promise
  * @param arm - the composition asked.
  * @param planned - the session the turn belongs to.
  * @param turn - the zero-based index of the turn in the session.
+ * @param sample - the one-based sample the turn belongs to.
  * @param sessionId - the session to continue; omit for the first turn.
  * @returns what the turn answered.
  * @throws Error when the CLI prints no session id.
  */
-async function play(run: Run, arm: Arm, planned: Planned, turn: number, sessionId?: string): Promise<Played> {
+async function play(run: Run, arm: Arm, planned: Planned, turn: number, sample: number, sessionId?: string): Promise<Played> {
   const args = ['--profile', run.options.profile, ...run.options.patches.flatMap(patch => ['--patch', patch])]
-  if (arm === 'baseline') args.push('--patch', run.off)
+  if (arm !== 'plugin') args.push('--patch', run.off)
+  if (arm === 'prompt') args.push('--patch', run.promptArm)
   args.push('--json')
   if (sessionId !== undefined) args.push('--session-id', sessionId)
   args.push(planned.prompts[turn] ?? '')
@@ -152,7 +159,7 @@ async function play(run: Run, arm: Arm, planned: Planned, turn: number, sessionI
   if (id === undefined) throw new Error(`dsh printed no session id for ${arm}/${planned.name}/${turn}\n${stdout.slice(-800)}`)
   run.sessions.add(id)
   console.log(`  ${arm.padEnd(9)}${`${planned.name}:${turn}`.padEnd(10)}${steps} step(s)  ${outputTokens} output tokens  ${JSON.stringify(reply.slice(0, 120))}`)
-  return { arm, session: planned.name, turn, sessionId: id, reply, steps, outputTokens }
+  return { arm, sample, session: planned.name, turn, sessionId: id, reply, steps, outputTokens }
 }
 
 function plannedOf(name: string): Planned {
@@ -180,16 +187,34 @@ function score(run: Run, played: readonly Played[]): Scored[] {
 }
 
 function printReport(scored: readonly Scored[]): void {
-  const ids = [...new Set(scored.map(answer => answer.scenario.id))]
-  const verdict = (scenario: Scenario, arm: Arm): string => {
-    const answer = scored.find(candidate => candidate.scenario === scenario && candidate.arm === arm)
+  const samples = [...new Set(scored.map(answer => answer.sample))].sort((left, right) => left - right)
+  heading('per sample')
+  const cell = (scenario: Scenario, arm: Arm, sample: number): string => {
+    const answer = scored.find(candidate => candidate.scenario === scenario && candidate.arm === arm && candidate.sample === sample)
     return answer === undefined ? '-' : answer.ok ? 'pass' : 'FAIL'
   }
-  console.log(`${'scenario'.padEnd(18)}${'baseline'.padEnd(10)}plugin`)
-  for (const id of ids) console.log(`${id.padEnd(18)}${verdict(scenarioOf(id), 'baseline').padEnd(10)}${verdict(scenarioOf(id), 'plugin')}`)
+  const header = `${'scenario'.padEnd(18)}${ARMS.map(arm => arm.padEnd(10)).join('')}`
+  for (const sample of samples) {
+    console.log(`sample ${sample}`)
+    console.log(header)
+    const ids = new Set(scored.map(answer => answer.scenario.id))
+    for (const id of ids) {
+      console.log(`${id.padEnd(18)}${ARMS.map(arm => cell(scenarioOf(id), arm, sample).padEnd(10)).join('')}`)
+    }
+  }
+  heading(`aggregate over ${samples.length} sample(s)`)
+  console.log(`${'scenario'.padEnd(18)}${ARMS.map(arm => arm.padEnd(12)).join('')}`)
+  const ids = new Set(scored.map(answer => answer.scenario.id))
+  for (const id of ids) {
+    const row = ARMS.map((arm) => {
+      const tally = tallyOf(scored, id, arm)
+      return tally.total === 0 ? '-'.padEnd(12) : `${tally.passed}/${tally.total}`.padEnd(12)
+    })
+    console.log(`${id.padEnd(18)}${row.join('')}`)
+  }
   heading('per answer')
   for (const answer of scored) {
-    console.log(`${answer.scenario.id} / ${answer.arm}: ${JSON.stringify(answer.reply.slice(0, 200))}`)
+    console.log(`${answer.scenario.id} / ${answer.arm} / sample ${answer.sample}: ${JSON.stringify(answer.reply.slice(0, 200))}`)
     console.log(`    correct answer: ${answer.scenario.truth}; ${answer.steps} step(s); context after the prompt: ${answer.evidence.contextKinds.join(' > ') || 'none'}`)
     for (const call of answer.evidence.tools) console.log(`    ${call.name}(${call.argumentsText})${call.failed ? '  failed' : ''}`)
   }
@@ -201,6 +226,7 @@ function writeReport(scored: readonly Scored[]): string {
   const answers = scored.map(answer => ({
     scenario: answer.scenario.id,
     arm: answer.arm,
+    sample: answer.sample,
     ok: answer.ok,
     reply: answer.reply,
     steps: answer.steps,
@@ -208,7 +234,7 @@ function writeReport(scored: readonly Scored[]): string {
     contextKinds: answer.evidence.contextKinds,
     tools: answer.evidence.tools,
   }))
-  writeFileSync(file, `${JSON.stringify(answers, null, 2)}\n`)
+  writeFileSync(file, `${JSON.stringify({ arms: ARMS, answers }, null, 2)}\n`)
   return file
 }
 
@@ -225,6 +251,7 @@ async function main(argv: readonly string[]): Promise<number> {
     options,
     home: process.env.DSH_HOME ?? join(homedir(), '.dsh'),
     off,
+    promptArm: join(PACKAGE_ROOT, 'bench', 'live', 'prompt-arm.mjs'),
     workingDirectory,
     sessions: new Set(),
     temporary: [scratch, ...(harness.directory === undefined ? [workingDirectory] : [])],
@@ -232,17 +259,20 @@ async function main(argv: readonly string[]): Promise<number> {
   heading(`live check: profile ${options.profile}, ${harness.mode} harness at ${harness.root}, sessions under ${run.home}`)
   let scored: Scored[] = []
   try {
-    console.log('first turns')
-    const firsts = await Promise.all(ARMS.flatMap(arm => SESSIONS.filter(session => session.prompts.length > 1).map(session => play(run, arm, session, 0))))
-    const resumeAt = Math.max(...firsts.map(turn => insertionsOf(eventsOf(run.home, turn.sessionId))[0] ?? Date.now())) + GAP_MS
-    console.log(`waiting ${Math.ceil((resumeAt - Date.now()) / 1000)} s so that the second turns follow the first by four minutes`)
-    await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, resumeAt - Date.now())))
-    console.log('second turns')
-    const seconds = await Promise.all(firsts.map(turn => play(run, turn.arm, plannedOf(turn.session), turn.turn + 1, turn.sessionId)))
-    console.log('single turns')
-    const singles = await Promise.all(ARMS.flatMap(arm => SESSIONS.filter(session => session.prompts.length === 1).map(session => play(run, arm, session, 0))))
-    // The logs are the evidence, so the answers are scored before the sessions go.
-    scored = score(run, [...firsts, ...seconds, ...singles])
+    for (let sample = 1; sample <= options.samples; sample += 1) {
+      if (options.samples > 1) heading(`sample ${sample} of ${options.samples}`)
+      console.log('first turns')
+      const firsts = await Promise.all(ARMS.flatMap(arm => SESSIONS.filter(session => session.prompts.length > 1).map(session => play(run, arm, session, 0, sample))))
+      const resumeAt = Math.max(...firsts.map(turn => insertionsOf(eventsOf(run.home, turn.sessionId))[0] ?? Date.now())) + GAP_MS
+      console.log(`waiting ${Math.ceil((resumeAt - Date.now()) / 1000)} s so that the second turns follow the first by four minutes`)
+      await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, resumeAt - Date.now())))
+      console.log('second turns')
+      const seconds = await Promise.all(firsts.map(turn => play(run, turn.arm, plannedOf(turn.session), turn.turn + 1, sample, turn.sessionId)))
+      console.log('single turns')
+      const singles = await Promise.all(ARMS.flatMap(arm => SESSIONS.filter(session => session.prompts.length === 1).map(session => play(run, arm, session, 0, sample))))
+      // The logs are the evidence, so the answers are scored before the sessions go.
+      scored = [...scored, ...score(run, [...firsts, ...seconds, ...singles])]
+    }
   } finally {
     for (const id of run.sessions) {
       const directory = findSessionDirectory(run.home, id)

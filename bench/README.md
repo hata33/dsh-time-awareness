@@ -97,15 +97,17 @@ The scorer reads digits and `HH:MM` times only, which is why the questions ask f
 
 ```sh
 pnpm run bench:live --profile <name> --patch <model.yml>
+pnpm run bench:live --profile <name> --patch <model.yml> --samples 3
 ```
 
-- The profile must answer one-shot prompts, so it carries `@deepseek-ai/dsh-headless`, and it carries this package as a bundle. The baseline arm switches the package's row off with an overlay.
+- The profile must answer one-shot prompts, so it carries `@deepseek-ai/dsh-headless`, and it carries this package as a bundle. Three arms run each session: **baseline** switches this package's row off with an overlay; **plugin** runs the profile as it is; **prompt** also switches the package off and adds one system-prompt sentence instructing the model to read the clock with the shell — the strongest strategy a prompt alone can run, and what the plugin has to beat to justify itself.
+- `--samples <n>` (1 through 5) runs the whole matrix n times and reports per sample and in aggregate. More samples are the only cure for a model whose shell use varies between turns.
 - The overlays give the profile its model, for example a `llm-pi-ai` provider row and `agent-default-model`. A key saved on the Models page lives in the home's credential store, which the headless bundle leaves disabled for one-shot jobs; an overlay with `- id: credentials` and `disabled: false` turns it back on. The script reads no credential itself.
 - The run spends model quota and writes its sessions into the real home. When it ends, after success or failure, it deletes the sessions it created and its temporary directories.
 - `gap-two-weeks` is not asked, because its gap cannot be waited for. A two-turn session waits four minutes between its turns.
 - The report goes to `bench/.report/live-<timestamp>.json`. The exit status is 1 when a plugin-arm answer is scored wrong; a baseline failure is the expected finding.
 
-Two runs on 2026-12-16, with `glm-5.3` through `zai-coding-cn`, in the published harness `0.2.3-alpha.4` and with the first-party clock mounted in both arms:
+Two runs on 2026-12-16, with `glm-5.3` through `zai-coding-cn`, in the published harness `0.2.3-alpha.4` and with the first-party clock mounted in every arm. The runs predate the prompt arm and the `--samples` flag, so each cell is two samples of two arms:
 
 | Turn | Plugin arm | Baseline arm |
 | --- | --- | --- |
