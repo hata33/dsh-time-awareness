@@ -57,6 +57,19 @@ dsh plugin --profile <name> add ./dsh-time-awareness-0.1.0.tgz
 
 如果要持续修改源码，改为链接源码目录：`dsh plugin --profile <name> add /path/to/dsh-time-awareness`。每次改动后运行 `pnpm run build`；profile 加载的是 `lib/index.js`。
 
+也可以直接从本仓库安装：
+
+```sh
+dsh plugin --profile <name> add github:hata33/dsh-time-awareness
+```
+
+git 来源的插件在安装时要通过 `prepare` 脚本构建，pnpm 默认会拦截，需要先在 profile 的 `pnpm-workspace.yaml` 里把它加入白名单，然后重试上面的命令：
+
+```yaml
+allowBuilds:
+  "dsh-time-awareness@git+ssh://git@github.com/hata33/dsh-time-awareness.git": true
+```
+
 安装会加入只含一行 `time-awareness` 的 bundle 层，并拒绝 `engines.dsh` 范围之外的 DSH。用 `dsh --profile <name> --dump-config` 确认，输出里会有一层 `# == dsh-time-awareness`。
 
 ## 配置

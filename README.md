@@ -57,6 +57,19 @@ dsh plugin --profile <name> add ./dsh-time-awareness-0.1.0.tgz
 
 To keep editing the source, link the checkout instead: `dsh plugin --profile <name> add /path/to/dsh-time-awareness`. Run `pnpm run build` after each change; the profile loads `lib/index.js`.
 
+Or install straight from this repository:
+
+```sh
+dsh plugin --profile <name> add github:hata33/dsh-time-awareness
+```
+
+A git-hosted plugin builds on install through its `prepare` script, which pnpm blocks until the package is allowlisted. Add this under `allowBuilds:` in the profile's `pnpm-workspace.yaml`, then run the command again:
+
+```yaml
+allowBuilds:
+  "dsh-time-awareness@git+ssh://git@github.com/hata33/dsh-time-awareness.git": true
+```
+
 Installation adds the bundle layer with one row, `time-awareness`, and refuses a DSH outside `engines.dsh`. Confirm with `dsh --profile <name> --dump-config`, which lists a `# == dsh-time-awareness` layer.
 
 ## Configure
