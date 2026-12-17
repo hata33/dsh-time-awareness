@@ -41,6 +41,8 @@ time_diff   2026-12-12 09:00:00 -> 2026-12-14 12:30:00: 2d 3h 30m 0s later (51.5
 
 In the Web client a notice is not a chat bubble, and the text of the user's own message is never modified. Expand the turn's status line and then `Injected context` (`已注入上下文` in the Chinese UI): the notice is the `Context injection` row labelled `time-awareness` with the summary `Sent 12:05:37, 12h 32m 51s after the previous message`, and the row expands to its full text.
 
+When the harness compacts a long session, the summarizer replays the conversation's system prompt — the guidance section included. Its last sentence (`compactionAxis`, default on) tells the summarizer to carry the timeline forward, so the checkpoint keeps when the user's messages were sent and the intervals between them.
+
 ## Install
 
 Requires DeepSeek Harness `>=0.2.3-alpha.4 <0.3.0` and Node.js 24 or later. The package is not on npm yet, so install a checkout or a tarball:
@@ -69,6 +71,7 @@ Set fields under the row's `config`. A profile patch replaces the whole `config`
 | `tools` | `true` | Register `time_now`, `time_shift`, and `time_diff`. |
 | `guidance` | `true` | Register the system-prompt guidance section. |
 | `guidanceText` | Built-in text | Replacement text for the guidance section. |
+| `compactionAxis` | `true` | Append one sentence to the guidance section telling a compaction summary to carry the conversation's timeline forward — when the user's messages were sent and the intervals between them. The compactor replays the system prompt, so this is how the instruction reaches it. |
 | `clock` | `false` | Append a clock reading. Turn it on only where no other clock context is mounted. |
 | `clockRefreshMs` | `600000` | Minimum milliseconds between two clock readings in one session. `0` adds one to every eligible step. |
 
@@ -137,4 +140,4 @@ Four benchmarks measure this package from outside the unit tests: a regression r
 - The projection retains the last 64 user insertions. A message the harness re-queues after its own record has left that window is stamped with the re-queue time.
 - `clientTimeZone` is read from the message source as the Web Host records it; the published `0.2.3-alpha.4` types do not declare the field.
 - Boundary with the built-in clock: this package exists for what `@deepseek-ai/dsh-time-context` does not cover — the send time of the user's messages, and time in profiles that mount no clock. If a future harness release states the send time in its own reading or mounts the clock in the remaining shipped profiles, this package narrows accordingly: the overlapping listeners and config fields are retired in the release that tracks such a change, and the tools and the guidance remain only while they still add to what the model computes by itself.
-- Planned: a time axis in compaction summaries, and npm publication.
+- Planned: npm publication.

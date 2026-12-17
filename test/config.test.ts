@@ -11,6 +11,7 @@ test('every optional field falls back to its documented default', () => {
     minGapMs: 0,
     tools: true,
     guidance: true,
+    compactionAxis: true,
     clock: false,
     clockRefreshMs: 600_000,
   })
@@ -24,6 +25,7 @@ test('explicit values are kept and a guidance override is trimmed', () => {
     tools: false,
     guidance: false,
     guidanceText: '  Use the clock.  ',
+    compactionAxis: false,
     clock: true,
     clockRefreshMs: 0,
   })
@@ -34,6 +36,7 @@ test('explicit values are kept and a guidance override is trimmed', () => {
     tools: false,
     guidance: false,
     guidanceText: 'Use the clock.',
+    compactionAxis: false,
     clock: true,
     clockRefreshMs: 0,
   })

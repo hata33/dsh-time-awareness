@@ -56,12 +56,12 @@ A second run stayed within noise except the last row, which was 0.46 ms: a cold 
 
 | | Bare | With plugin | Added |
 | --- | --- | --- | --- |
-| Guidance section in the system prompt | 0 | 776 | 776 (129 words) |
+| Guidance section in the system prompt | 0 | 1,010 | 1,010 (165 words) |
 | Tool definitions in the request header | 21,441 | 22,815 | 1,374 (3 of 26 tools) |
-| Context after one user message | 5,676 | 5,809 | 133 (one notice) |
-| Whole system prompt | 3,370 | 4,147 | 777 |
+| Context after one user message | 5,676 | 5,808 | 132 (one notice) |
+| Whole system prompt | 3,370 | 4,381 | 1,011 |
 
-The fixed cost of one request is 2,150 characters, about 538 tokens at four characters per token. Each user message then adds one notice of about 133 characters. Five checks bound these sizes: three tools and no other, one system-prompt section, exactly one notice per user message, at most 400 characters per notice, and at most 6,000 characters of guidance and tool definitions.
+The fixed cost of one request is 2,384 characters, about 596 tokens at four characters per token. Each user message then adds one notice of about 132 characters. Five checks bound these sizes: three tools and no other, one system-prompt section, exactly one notice per user message, at most 400 characters per notice, and at most 6,000 characters of guidance and tool definitions.
 
 ## Behavior evaluation
 

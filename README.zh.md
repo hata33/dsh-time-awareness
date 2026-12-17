@@ -41,6 +41,8 @@ time_diff   2026-12-12 09:00:00 -> 2026-12-14 12:30:00: 2d 3h 30m 0s later (51.5
 
 在 Web 客户端里，提示不是聊天气泡，用户自己消息的文本也不会被修改。先展开轮次的状态行，再展开“已注入上下文”（英文界面为 `Injected context`）：提示是标为 `time-awareness` 的“上下文注入”行，摘要为 `Sent 12:05:37, 12h 32m 51s after the previous message`，展开该行可看全文。
 
+当 harness 压缩长会话时，压缩器会原样重放会话的系统提示——指导段落也在其中。它的最后一句（`compactionAxis`，默认开启）要求压缩器保留时间轴，使检查点仍然记录用户各条消息的发送时刻及其间隔。
+
 ## 安装
 
 要求 DeepSeek Harness `>=0.2.3-alpha.4 <0.3.0` 和 Node.js 24 或更高版本。该包尚未发布到 npm，请安装源码目录或 tarball：
@@ -69,6 +71,7 @@ dsh plugin --profile <name> add ./dsh-time-awareness-0.1.0.tgz
 | `tools` | `true` | 注册 `time_now`、`time_shift`、`time_diff`。 |
 | `guidance` | `true` | 注册系统提示词中的引导段落。 |
 | `guidanceText` | 内置文字 | 引导段落的替换文字。 |
+| `compactionAxis` | `true` | 在引导段落末尾追加一句话，告诉压缩摘要保留会话的时间轴——用户各条消息的发送时刻及其间隔。压缩器会原样重放系统提示，这句话因此能到达它。 |
 | `clock` | `false` | 追加时钟读数。仅在没有挂载其他时钟上下文时开启。 |
 | `clockRefreshMs` | `600000` | 同一会话中两条时钟读数之间的最小毫秒间隔。`0` 表示每个合格步骤都追加。 |
 
@@ -137,4 +140,4 @@ dsh plugin --profile <name> add /path/to/this/checkout
 - 投影保留最近 64 条用户入队记录。消息自己的记录已经离开这个窗口之后才被 harness 重新入队的，会以重新入队的时刻为准。
 - `clientTimeZone` 按 Web Host 记录在消息来源上的方式读取；已发布的 `0.2.3-alpha.4` 类型声明里没有这个字段。
 - 与内置时钟的边界：本包的存在理由是 `@deepseek-ai/dsh-time-context` 没有覆盖的东西——用户消息的发送时刻，以及不挂时钟的 profile 里的时间。如果未来的 harness 版本在自己的读数里写明发送时刻，或把时钟挂进其余自带的 profile，本包随之收缩：重叠的监听器和配置字段在跟进该变化的那个版本里退役；工具和指导只在它们仍比模型自己算得强时保留。
-- 计划中：压缩摘要里的时间轴，以及发布到 npm。
+- 计划中：发布到 npm。

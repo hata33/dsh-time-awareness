@@ -20,6 +20,8 @@ export interface Config {
   guidance?: boolean
   /** Replacement text for the guidance section; whitespace-only text selects the built-in guidance. */
   guidanceText?: string
+  /** Append one sentence to the guidance section telling a compaction summary to carry the conversation's timeline forward. Default true. */
+  compactionAxis?: boolean
   /** Append a clock reading, for a composition that mounts no other clock context such as `@deepseek-ai/dsh-time-context`. Default false. */
   clock?: boolean
   /** Minimum milliseconds between two clock readings in one session. Default 600000. */
@@ -34,6 +36,7 @@ export const Config: Schema<Config> = Schema.object({
   tools: Schema.boolean(),
   guidance: Schema.boolean(),
   guidanceText: Schema.string(),
+  compactionAxis: Schema.boolean(),
   clock: Schema.boolean(),
   clockRefreshMs: Schema.number(),
 })
@@ -44,6 +47,7 @@ export const DEFAULTS = {
   minGapMs: 0,
   tools: true,
   guidance: true,
+  compactionAxis: true,
   clock: false,
   clockRefreshMs: 600_000,
 } as const
@@ -62,6 +66,8 @@ export interface ResolvedSettings {
   readonly guidance: boolean
   /** Replacement text for the guidance section; undefined selects the built-in guidance. */
   readonly guidanceText?: string
+  /** Whether the guidance section carries the compaction-timeline sentence. */
+  readonly compactionAxis: boolean
   /** Whether clock readings are appended. */
   readonly clock: boolean
   /** Minimum span between two clock readings in one session. */
@@ -99,6 +105,7 @@ export function resolveConfig(config: Config): ResolvedSettings {
     minGapMs: nonNegativeInteger(config.minGapMs ?? DEFAULTS.minGapMs, 'minGapMs'),
     tools: config.tools ?? DEFAULTS.tools,
     guidance: config.guidance ?? DEFAULTS.guidance,
+    compactionAxis: config.compactionAxis ?? DEFAULTS.compactionAxis,
     ...(guidanceText ? { guidanceText } : {}),
     clock: config.clock ?? DEFAULTS.clock,
     clockRefreshMs: nonNegativeInteger(config.clockRefreshMs ?? DEFAULTS.clockRefreshMs, 'clockRefreshMs'),
